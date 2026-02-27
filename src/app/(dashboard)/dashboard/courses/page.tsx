@@ -102,10 +102,10 @@ export default function CoursesPage() {
                 <div className="flex items-start justify-between mb-2">
                   <h3 className="font-semibold text-gray-900 line-clamp-1">{course.title}</h3>
                   <div className="relative group">
-                    <button className="p-1 text-gray-400 hover:text-gray-600">
+                    <button className="p-2 text-gray-400 hover:text-gray-600">
                       <MoreVertical size={16} />
                     </button>
-                    <div className="absolute left-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]">
+                    <div className="absolute left-0 top-full bg-white border border-gray-200 rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]">
                       <Link href={`/dashboard/courses/${course.id}`} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">עריכה</Link>
                       <button onClick={() => deleteCourse(course.id)} className="block w-full text-right px-4 py-2 text-sm text-red-600 hover:bg-red-50">מחיקה</button>
                     </div>

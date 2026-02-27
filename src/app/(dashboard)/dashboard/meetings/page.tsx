@@ -128,7 +128,7 @@ export default function MeetingsPage() {
               </div>
               <div className="relative group">
                 <button className="p-2 text-gray-400 hover:text-gray-600"><MoreVertical size={16} /></button>
-                <div className="absolute left-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[100px]">
+                <div className="absolute left-0 top-full bg-white border border-gray-200 rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[100px]">
                   <button onClick={() => deleteMeeting(m.id)} className="block w-full text-right px-4 py-2 text-sm text-red-600 hover:bg-red-50">מחיקה</button>
                 </div>
               </div>
