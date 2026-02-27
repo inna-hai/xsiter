@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ AUTH ============
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  avatarUrl       String?
+  subdomain       String    @unique
+  plan            String    @default("trial")
+  trialEndsAt     DateTime?
+  stripeCustomerId String?
+  settings        String    @default("{}")
+  
+  courses         Course[]
+  meetings        Meeting[]
+  webinars        Webinar[]
+  customers       Customer[]
+  leads           Lead[]
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// ============ CONTENT ============
+
+model Course {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  shortDescription String?
+  price           Float     @default(0)
+  currency        String    @default("ILS")
+  imageUrl        String?
+  status          String    @default("draft")
+  aiGenerated     Boolean   @default(false)
+  startDate       DateTime?
+  settings        String    @default("{}")
+  
+  lessons         Lesson[]
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId, status])
+}
+
+model Lesson {
+  id              String    @id @default(cuid())
+  courseId         String
+  course          Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  content         String?
+  vimeoVideoId    String?
+  videoUrl        String?
+  durationMinutes Int?
+  sortOrder       Int       @default(0)
+  isFreePreview   Boolean   @default(false)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([courseId, sortOrder])
+}
+
+model Meeting {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  price           Float     @default(0)
+  currency        String    @default("ILS")
+  durationMinutes Int       @default(60)
+  imageUrl        String?
+  status          String    @default("draft")
+  startDate       DateTime?
+  calendarLink    String?
+  settings        String    @default("{}")
+  
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId, status])
+}
+
+model Webinar {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title           String
+  description     String?
+  price           Float     @default(0)
+  currency        String    @default("ILS")
+  imageUrl        String?
+  status          String    @default("draft")
+  scheduledAt     DateTime?
+  durationMinutes Int?
+  maxParticipants Int?
+  meetingUrl      String?
+  settings        String    @default("{}")
+  
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId, status])
+}
+
+// ============ BUSINESS ============
+
+model Customer {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name            String?
+  email           String?
+  phone           String?
+  city            String?
+  source          String?   @default("website")
+  notes           String?
+  
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@unique([userId, email])
+  @@unique([userId, phone])
+  @@index([userId])
+}
+
+model Purchase {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  
+  itemType        String
+  courseId         String?
+  course          Course?   @relation(fields: [courseId], references: [id])
+  meetingId       String?
+  meeting         Meeting?  @relation(fields: [meetingId], references: [id])
+  webinarId       String?
+  webinar         Webinar?  @relation(fields: [webinarId], references: [id])
+  
+  amount          Float
+  currency        String    @default("ILS")
+  stripePaymentId String?
+  status          String    @default("completed")
+  
+  createdAt       DateTime  @default(now())
+  
+  @@index([userId, createdAt])
+  @@index([customerId])
+}
+
+model Lead {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name            String?
+  phone           String?
+  email           String?
+  interest        String?
+  source          String    @default("website")
+  city            String?
+  childName       String?
+  childAge        String?
+  message         String?
+  
+  meetingStatus   String    @default("waiting")
+  meetingDate     DateTime?
+  meetingTime     String?
+  notes           String?
+  whatsappSent    Boolean   @default(false)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId, createdAt])
+  @@index([userId, meetingStatus])
+}
