@@ -3,7 +3,8 @@ import { PrismaClient } from "@prisma/client";
 import path from "path";
 import fs from "fs";
 
-const TEST_DB_PATH = path.join(__dirname, "test.db");
+const workerId = process.env.VITEST_POOL_ID || process.env.VITEST_WORKER_ID || "0";
+const TEST_DB_PATH = path.join(__dirname, `test-${workerId}.db`);
 process.env.DATABASE_URL = `file:${TEST_DB_PATH}`;
 process.env.JWT_SECRET = "test-secret-key-for-testing";
 process.env.NODE_ENV = "test";

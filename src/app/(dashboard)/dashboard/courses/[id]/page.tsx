@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Plus, GripVertical, Trash2, Video, Eye, EyeOff, Save, Upload, ChevronDown, ChevronUp, Image as ImageIcon } from "lucide-react";
+import {
+  ArrowRight, Plus, GripVertical, Trash2, Video, Eye, EyeOff, Save, Upload,
+  ChevronDown, ChevronUp, Image as ImageIcon, ExternalLink, FileText, Settings as SettingsIcon,
+  BookOpen, ToggleLeft, ToggleRight, Clock, Link as LinkIcon, Timer,
+} from "lucide-react";
 
 interface Lesson {
   id: string;
@@ -13,6 +17,7 @@ interface Lesson {
   vimeoVideoId: string | null;
   videoUrl: string | null;
   durationMinutes: number | null;
+  dripDays: number | null;
   sortOrder: number;
   isFreePreview: boolean;
 }
@@ -28,23 +33,38 @@ interface Course {
   lessons: Lesson[];
 }
 
+type TabId = "details" | "lessons" | "settings";
+
+function getVideoPreview(url: string): { type: "youtube" | "vimeo" | null; embedUrl: string | null } {
+  const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]+)/);
+  if (ytMatch) return { type: "youtube", embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}` };
+  const vmMatch = url.match(/vimeo\.com\/(\d+)/);
+  if (vmMatch) return { type: "vimeo", embedUrl: `https://player.vimeo.com/video/${vmMatch[1]}` };
+  return { type: null, embedUrl: null };
+}
+
 export default function CourseEditPage() {
   const { id } = useParams();
   const router = useRouter();
   const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
   const [newLesson, setNewLesson] = useState("");
   const [addingLesson, setAddingLesson] = useState(false);
   const [expandedLesson, setExpandedLesson] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState("");
+  const [imageUrlInput, setImageUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabId>("details");
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch(`/api/courses/${id}`)
       .then((r) => r.json())
-      .then((c) => { setCourse(c); setImageUrl(c.imageUrl || ""); })
+      .then((c) => { setCourse(c); setImageUrl(c.imageUrl || ""); setImageUrlInput(c.imageUrl || ""); })
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -58,6 +78,7 @@ export default function CourseEditPage() {
     const data = await res.json();
     if (data.url) {
       setImageUrl(data.url);
+      setImageUrlInput(data.url);
       await fetch(`/api/courses/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -67,9 +88,16 @@ export default function CourseEditPage() {
     setUploading(false);
   }
 
+  function handleImageUrlBlur() {
+    if (imageUrlInput !== imageUrl) {
+      setImageUrl(imageUrlInput);
+    }
+  }
+
   async function saveCourse(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaving(true);
+    setSaveMessage("");
     const form = new FormData(e.currentTarget);
     await fetch(`/api/courses/${id}`, {
       method: "PUT",
@@ -84,6 +112,19 @@ export default function CourseEditPage() {
       }),
     });
     setSaving(false);
+    setSaveMessage("נשמר בהצלחה ✓");
+    setTimeout(() => setSaveMessage(""), 3000);
+  }
+
+  async function togglePublish() {
+    if (!course) return;
+    const newStatus = course.status === "published" ? "draft" : "published";
+    await fetch(`/api/courses/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    setCourse((prev) => prev ? { ...prev, status: newStatus } : prev);
   }
 
   async function addLesson() {
@@ -119,173 +160,426 @@ export default function CourseEditPage() {
     setCourse((prev) => prev ? { ...prev, lessons: prev.lessons.filter((l) => l.id !== lessonId) } : prev);
   }
 
-  if (loading) return <div className="text-center py-12 text-gray-400">טוען...</div>;
-  if (!course) return <div className="text-center py-12 text-red-500">קורס לא נמצא</div>;
+  // Drag & drop reorder
+  function handleDragStart(idx: number) {
+    setDragIdx(idx);
+  }
+  function handleDragOver(e: React.DragEvent, idx: number) {
+    e.preventDefault();
+    setDragOverIdx(idx);
+  }
+  function handleDrop(idx: number) {
+    if (dragIdx === null || !course) return;
+    const lessons = [...course.lessons];
+    const [moved] = lessons.splice(dragIdx, 1);
+    lessons.splice(idx, 0, moved);
+    const reordered = lessons.map((l, i) => ({ ...l, sortOrder: i }));
+    setCourse({ ...course, lessons: reordered });
+    reordered.forEach((l, i) => {
+      fetch(`/api/courses/${id}/lessons/${l.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sortOrder: i }),
+      });
+    });
+    setDragIdx(null);
+    setDragOverIdx(null);
+  }
+
+  const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
+    { id: "details", label: "פרטים", icon: <FileText size={16} /> },
+    { id: "lessons", label: "שיעורים", icon: <BookOpen size={16} /> },
+    { id: "settings", label: "הגדרות", icon: <SettingsIcon size={16} /> },
+  ];
+
+  if (loading) {
+    return (
+      <div className="max-w-3xl animate-pulse space-y-4">
+        <div className="h-8 bg-gray-200 rounded w-48" />
+        <div className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
+          <div className="h-4 bg-gray-100 rounded w-32" />
+          <div className="h-10 bg-gray-100 rounded" />
+          <div className="h-10 bg-gray-100 rounded" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!course) return (
+    <div className="text-center py-16">
+      <div className="text-4xl mb-3">😕</div>
+      <h3 className="text-lg font-semibold text-gray-900 mb-2">קורס לא נמצא</h3>
+      <Link href="/dashboard/courses" className="text-blue-600 hover:text-blue-700 text-sm">חזרה לקורסים</Link>
+    </div>
+  );
 
   return (
     <div className="max-w-3xl">
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/dashboard/courses" className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-          <ArrowRight size={20} />
-        </Link>
-        <h1 className="text-2xl font-bold text-gray-900">עריכת קורס</h1>
-      </div>
-
-      {/* Course Details */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-6 mb-6">
-        <form onSubmit={saveCourse} className="space-y-5">
-          {/* Image Upload */}
+      {/* Top bar */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard/courses" className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100 transition-colors">
+            <ArrowRight size={20} />
+          </Link>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">תמונת קורס</label>
-            <div className="flex items-start gap-4">
-              <div className="w-40 h-24 rounded-xl bg-gray-100 overflow-hidden border-2 border-dashed border-gray-200 flex items-center justify-center">
-                {imageUrl ? (
-                  <img src={imageUrl} alt="course" className="w-full h-full object-cover" />
-                ) : (
-                  <ImageIcon size={24} className="text-gray-300" />
-                )}
-              </div>
-              <div>
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-                  className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-                  <Upload size={14} />
-                  {uploading ? "מעלה..." : "העלאת תמונה"}
-                </button>
-                <input ref={fileRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-                <p className="text-xs text-gray-400 mt-1">מומלץ: 1200x630</p>
-              </div>
-            </div>
+            <h1 className="text-xl font-bold text-gray-900">{course.title}</h1>
+            <span className={`inline-flex items-center gap-1.5 text-xs font-medium mt-0.5 ${
+              course.status === "published" ? "text-emerald-600" : "text-gray-500"
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${course.status === "published" ? "bg-emerald-500" : "bg-gray-400"}`} />
+              {course.status === "published" ? "פעיל" : course.status === "draft" ? "טיוטה" : "ארכיון"}
+            </span>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">שם הקורס</label>
-            <input name="title" defaultValue={course.title} required
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">תיאור קצר</label>
-            <input name="shortDescription" defaultValue={course.shortDescription || ""}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">תיאור</label>
-            <textarea name="description" rows={3} defaultValue={course.description || ""}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">מחיר (₪)</label>
-              <input name="price" type="number" min="0" defaultValue={course.price} dir="ltr"
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">סטטוס</label>
-              <select name="status" defaultValue={course.status}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                <option value="draft">טיוטה</option>
-                <option value="published">פעיל</option>
-                <option value="archived">ארכיון</option>
-              </select>
-            </div>
-          </div>
-
-          <button type="submit" disabled={saving}
-            className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50">
-            <Save size={16} />
-            {saving ? "שומר..." : "שמור שינויים"}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={togglePublish}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+              course.status === "published"
+                ? "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
+            }`}
+          >
+            {course.status === "published" ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+            {course.status === "published" ? "העבר לטיוטה" : "פרסם"}
           </button>
-        </form>
+          <Link
+            href={`/s/preview/${id}`}
+            target="_blank"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            <ExternalLink size={14} />
+            תצוגה מקדימה
+          </Link>
+        </div>
       </div>
 
-      {/* Lessons */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">שיעורים ({course.lessons.length})</h2>
+      {/* Save message */}
+      {saveMessage && (
+        <div className="bg-emerald-50 text-emerald-700 text-sm px-4 py-3 rounded-xl mb-4 flex items-center gap-2">
+          ✓ {saveMessage}
+        </div>
+      )}
 
-        <div className="space-y-2 mb-4">
-          {course.lessons.map((lesson, i) => (
-            <div key={lesson.id} className="border border-gray-100 rounded-lg overflow-hidden">
-              {/* Lesson header */}
-              <div className="flex items-center gap-3 p-3 bg-gray-50 cursor-pointer hover:bg-gray-100"
-                onClick={() => setExpandedLesson(expandedLesson === lesson.id ? null : lesson.id)}>
-                <GripVertical size={16} className="text-gray-300" />
-                <span className="text-sm font-medium text-gray-500 w-6">{i + 1}</span>
-                <span className="flex-1 text-sm text-gray-900 font-medium">{lesson.title}</span>
-                {lesson.videoUrl || lesson.vimeoVideoId ? <Video size={14} className="text-blue-500" /> : null}
-                {lesson.isFreePreview ? <Eye size={14} className="text-green-500" /> : <EyeOff size={14} className="text-gray-300" />}
-                {lesson.durationMinutes && <span className="text-xs text-gray-400">{lesson.durationMinutes} דק׳</span>}
-                {expandedLesson === lesson.id ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
-              </div>
+      {/* Tabs */}
+      <div className="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              activeTab === tab.id
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            {tab.icon}
+            {tab.label}
+            {tab.id === "lessons" && <span className="text-xs text-gray-400 mr-1">({course.lessons.length})</span>}
+          </button>
+        ))}
+      </div>
 
-              {/* Lesson expanded edit */}
-              {expandedLesson === lesson.id && (
-                <div className="p-4 space-y-3 border-t border-gray-100">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">שם השיעור</label>
-                    <input defaultValue={lesson.title}
-                      onBlur={(e) => e.target.value !== lesson.title && updateLesson(lesson.id, { title: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">תיאור</label>
-                    <input defaultValue={lesson.description || ""}
-                      onBlur={(e) => updateLesson(lesson.id, { description: e.target.value || null })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">תוכן השיעור</label>
-                    <textarea defaultValue={lesson.content || ""} rows={6}
-                      onBlur={(e) => updateLesson(lesson.id, { content: e.target.value || null })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none font-mono"
-                      placeholder="תוכן השיעור... (תומך בטקסט רגיל)" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">קישור לוידאו</label>
-                      <input defaultValue={lesson.videoUrl || ""} dir="ltr"
-                        onBlur={(e) => updateLesson(lesson.id, { videoUrl: e.target.value || null })}
-                        placeholder="YouTube / Vimeo URL"
-                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      {/* Details Tab */}
+      {activeTab === "details" && (
+        <div className="bg-white rounded-2xl border border-gray-100 p-6">
+          <form onSubmit={saveCourse} className="space-y-5">
+            {/* Image Upload */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">תמונת קורס</label>
+              <div className="flex items-start gap-4">
+                <div className="w-44 h-28 rounded-xl bg-gray-50 overflow-hidden border-2 border-dashed border-gray-200 flex items-center justify-center hover:border-blue-300 transition-colors cursor-pointer"
+                  onClick={() => fileRef.current?.click()}>
+                  {imageUrl ? (
+                    <img src={imageUrl} alt="course" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="text-center">
+                      <ImageIcon size={24} className="text-gray-300 mx-auto mb-1" />
+                      <span className="text-xs text-gray-400">לחץ להעלאה</span>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">משך (דקות)</label>
-                      <input type="number" defaultValue={lesson.durationMinutes || ""} dir="ltr"
-                        onBlur={(e) => updateLesson(lesson.id, { durationMinutes: parseInt(e.target.value) || null })}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between pt-2">
-                    <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                      <input type="checkbox" defaultChecked={lesson.isFreePreview}
-                        onChange={(e) => updateLesson(lesson.id, { isFreePreview: e.target.checked })}
-                        className="rounded border-gray-300" />
-                      תצוגה מקדימה חינם
-                    </label>
-                    <button onClick={() => deleteLesson(lesson.id)}
-                      className="flex items-center gap-1 text-sm text-red-500 hover:text-red-700">
-                      <Trash2 size={14} /> מחק שיעור
-                    </button>
+                  )}
+                </div>
+                <div className="flex-1 space-y-2">
+                  <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+                    className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors">
+                    <Upload size={14} />
+                    {uploading ? "מעלה..." : "העלאת תמונה"}
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">או הדבק קישור לתמונה</label>
+                    <input
+                      value={imageUrlInput}
+                      onChange={(e) => setImageUrlInput(e.target.value)}
+                      onBlur={handleImageUrlBlur}
+                      dir="ltr"
+                      placeholder="https://example.com/image.jpg"
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
+                    />
                   </div>
                 </div>
-              )}
+              </div>
             </div>
-          ))}
-        </div>
 
-        {/* Add Lesson */}
-        <div className="flex gap-2">
-          <input value={newLesson} onChange={(e) => setNewLesson(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addLesson())}
-            placeholder="שם השיעור החדש..."
-            className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
-          <button onClick={addLesson} disabled={addingLesson || !newLesson.trim()}
-            className="flex items-center gap-1 bg-gray-900 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-800 disabled:opacity-50">
-            <Plus size={16} /> הוסף
-          </button>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">שם הקורס</label>
+              <input name="title" defaultValue={course.title} required
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow text-gray-900" />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">תיאור קצר</label>
+              <input name="shortDescription" defaultValue={course.shortDescription || ""} placeholder="משפט אחד שמתאר את הקורס"
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow" />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">תיאור מלא</label>
+              <textarea name="description" rows={4} defaultValue={course.description || ""} placeholder="תיאור מפורט של הקורס..."
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none transition-shadow" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">מחיר (₪)</label>
+                <input name="price" type="number" min="0" defaultValue={course.price} dir="ltr"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">סטטוס</label>
+                <select name="status" defaultValue={course.status}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white transition-shadow">
+                  <option value="draft">טיוטה</option>
+                  <option value="published">פעיל</option>
+                  <option value="archived">ארכיון</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button type="submit" disabled={saving}
+                className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-6 py-3 rounded-xl font-medium hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 transition-all shadow-sm">
+                <Save size={16} />
+                {saving ? "שומר..." : "שמור שינויים"}
+              </button>
+            </div>
+          </form>
         </div>
-      </div>
+      )}
+
+      {/* Lessons Tab */}
+      {activeTab === "lessons" && (
+        <div className="bg-white rounded-2xl border border-gray-100 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-900">שיעורים</h2>
+            <span className="text-sm text-gray-500">{course.lessons.length} שיעורים</span>
+          </div>
+
+          {course.lessons.length === 0 ? (
+            <div className="text-center py-10 mb-4">
+              <div className="text-3xl mb-2">📝</div>
+              <p className="text-gray-500 text-sm">אין שיעורים עדיין. הוסף את השיעור הראשון!</p>
+            </div>
+          ) : (
+            <div className="space-y-2 mb-4">
+              {course.lessons
+                .sort((a, b) => a.sortOrder - b.sortOrder)
+                .map((lesson, i) => {
+                const videoPreview = lesson.videoUrl ? getVideoPreview(lesson.videoUrl) : null;
+                return (
+                <div
+                  key={lesson.id}
+                  draggable
+                  onDragStart={() => handleDragStart(i)}
+                  onDragOver={(e) => handleDragOver(e, i)}
+                  onDrop={() => handleDrop(i)}
+                  onDragEnd={() => { setDragIdx(null); setDragOverIdx(null); }}
+                  className={`border rounded-xl overflow-hidden transition-all ${
+                    dragOverIdx === i ? "border-blue-400 bg-blue-50/30" : "border-gray-100"
+                  } ${dragIdx === i ? "opacity-50" : ""}`}
+                >
+                  {/* Lesson header */}
+                  <div
+                    className="flex items-center gap-3 p-3.5 bg-gray-50/80 cursor-pointer hover:bg-gray-100 transition-colors"
+                    onClick={() => setExpandedLesson(expandedLesson === lesson.id ? null : lesson.id)}
+                  >
+                    <div className="cursor-grab active:cursor-grabbing" onClick={(e) => e.stopPropagation()}>
+                      <GripVertical size={16} className="text-gray-300 hover:text-gray-500" />
+                    </div>
+                    <span className="text-xs font-bold text-gray-400 w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center">{i + 1}</span>
+                    <span className="flex-1 text-sm text-gray-900 font-medium">{lesson.title}</span>
+                    <div className="flex items-center gap-2">
+                      {(lesson.videoUrl || lesson.vimeoVideoId) && (
+                        <span className="flex items-center gap-1 text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">
+                          <Video size={12} /> וידאו
+                        </span>
+                      )}
+                      {lesson.isFreePreview && (
+                        <span className="flex items-center gap-1 text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full">
+                          <Eye size={12} /> חינם
+                        </span>
+                      )}
+                      {lesson.dripDays != null && lesson.dripDays > 0 && (
+                        <span className="flex items-center gap-1 text-xs bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full">
+                          <Timer size={12} /> {lesson.dripDays} ימים
+                        </span>
+                      )}
+                      {lesson.durationMinutes && <span className="text-xs text-gray-400">{lesson.durationMinutes} דק׳</span>}
+                      {expandedLesson === lesson.id ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
+                    </div>
+                  </div>
+
+                  {/* Lesson expanded edit */}
+                  {expandedLesson === lesson.id && (
+                    <div className="p-5 space-y-4 border-t border-gray-100 bg-white">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">שם השיעור</label>
+                        <input defaultValue={lesson.title}
+                          onBlur={(e) => e.target.value !== lesson.title && updateLesson(lesson.id, { title: e.target.value })}
+                          className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">תיאור</label>
+                        <input defaultValue={lesson.description || ""} placeholder="תיאור קצר של השיעור"
+                          onBlur={(e) => updateLesson(lesson.id, { description: e.target.value || null })}
+                          className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">תוכן השיעור</label>
+                        <textarea defaultValue={lesson.content || ""} rows={8}
+                          onBlur={(e) => updateLesson(lesson.id, { content: e.target.value || null })}
+                          className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none font-mono leading-relaxed transition-shadow"
+                          placeholder="תוכן השיעור... (תומך בטקסט רגיל)" />
+                      </div>
+
+                      {/* Video URL with preview */}
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                          <span className="flex items-center gap-1.5"><LinkIcon size={12} /> הדבק לינק לסרטון</span>
+                        </label>
+                        <input defaultValue={lesson.videoUrl || ""} dir="ltr"
+                          onBlur={(e) => updateLesson(lesson.id, { videoUrl: e.target.value || null })}
+                          placeholder="https://youtube.com/watch?v=... או https://vimeo.com/..."
+                          className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" />
+                        {/* Video preview embed */}
+                        {videoPreview?.embedUrl && (
+                          <div className="mt-3 rounded-xl overflow-hidden border border-gray-200">
+                            <iframe src={videoPreview.embedUrl} className="w-full aspect-video" allow="autoplay; fullscreen" allowFullScreen />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                            <span className="flex items-center gap-1.5"><Clock size={12} /> משך (דקות)</span>
+                          </label>
+                          <input type="number" defaultValue={lesson.durationMinutes || ""} dir="ltr"
+                            onBlur={(e) => updateLesson(lesson.id, { durationMinutes: parseInt(e.target.value) || null })}
+                            placeholder="למשל: 15"
+                            className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                            <span className="flex items-center gap-1.5"><Timer size={12} /> שחרור מושהה (ימים)</span>
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input type="number" min="0"
+                              defaultValue={lesson.dripDays || ""}
+                              dir="ltr"
+                              onBlur={(e) => {
+                                const val = parseInt(e.target.value);
+                                updateLesson(lesson.id, { dripDays: val > 0 ? val : null });
+                              }}
+                              placeholder="0 = מיידי"
+                              className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow" />
+                          </div>
+                          <p className="text-[10px] text-gray-400 mt-1">שחרר שיעור X ימים אחרי הרשמה</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                        <label className="flex items-center gap-2.5 text-sm text-gray-600 cursor-pointer select-none">
+                          <input type="checkbox" defaultChecked={lesson.isFreePreview}
+                            onChange={(e) => updateLesson(lesson.id, { isFreePreview: e.target.checked })}
+                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                          תצוגה מקדימה חינם
+                        </label>
+                        <button onClick={() => deleteLesson(lesson.id)}
+                          className="flex items-center gap-1.5 text-sm text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors">
+                          <Trash2 size={14} /> מחק שיעור
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )})}
+            </div>
+          )}
+
+          {/* Add Lesson */}
+          <div className="flex gap-2 pt-2 border-t border-gray-100">
+            <input value={newLesson} onChange={(e) => setNewLesson(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addLesson())}
+              placeholder="שם השיעור החדש..."
+              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-shadow" />
+            <button onClick={addLesson} disabled={addingLesson || !newLesson.trim()}
+              className="flex items-center gap-1.5 bg-gray-900 text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors">
+              <Plus size={16} /> הוסף
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Tab */}
+      {activeTab === "settings" && (
+        <div className="bg-white rounded-2xl border border-gray-100 p-6 space-y-6">
+          <div>
+            <h3 className="text-base font-semibold text-gray-900 mb-1">הגדרות קורס</h3>
+            <p className="text-sm text-gray-500">הגדרות נוספות לקורס</p>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+              <div>
+                <p className="text-sm font-medium text-gray-900">דרישת רכישה</p>
+                <p className="text-xs text-gray-500">רק לקוחות שרכשו יכולים לצפות בתוכן</p>
+              </div>
+              <div className="w-10 h-6 bg-blue-600 rounded-full relative cursor-pointer">
+                <div className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+              <div>
+                <p className="text-sm font-medium text-gray-900">תעודת סיום</p>
+                <p className="text-xs text-gray-500">הנפק תעודה אוטומטית בסיום הקורס</p>
+              </div>
+              <div className="w-10 h-6 bg-gray-300 rounded-full relative cursor-pointer">
+                <div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+              <div>
+                <p className="text-sm font-medium text-gray-900">הערות תלמידים</p>
+                <p className="text-xs text-gray-500">אפשר לתלמידים להוסיף הערות</p>
+              </div>
+              <div className="w-10 h-6 bg-gray-300 rounded-full relative cursor-pointer">
+                <div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-gray-100">
+            <h4 className="text-sm font-semibold text-red-600 mb-2">אזור מסוכן</h4>
+            <p className="text-xs text-gray-500 mb-3">פעולות בלתי הפיכות</p>
+            <button className="text-sm text-red-600 border border-red-200 px-4 py-2 rounded-xl hover:bg-red-50 transition-colors">
+              מחק קורס לצמיתות
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

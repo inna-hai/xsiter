@@ -2,15 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ subdomain: string; id: string }> }) {
-  const { subdomain, id } = await params;
+  try {
+    const { subdomain, id } = await params;
 
-  const user = await prisma.user.findUnique({ where: { subdomain }, select: { id: true, name: true, avatarUrl: true, subdomain: true } });
-  if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const user = await prisma.user.findUnique({ where: { subdomain }, select: { id: true, name: true, avatarUrl: true, subdomain: true } });
+    if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const meeting = await prisma.meeting.findFirst({
-    where: { id, userId: user.id, status: "published" },
-  });
+    const meeting = await prisma.meeting.findFirst({
+      where: { id, userId: user.id, status: "published" },
+    });
 
-  if (!meeting) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ ...meeting, creator: user });
+    if (!meeting) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ ...meeting, creator: user });
+  } catch (error) {
+    console.error("Public meeting error:", error);
+    return NextResponse.json({ error: "שגיאה בטעינת פגישה" }, { status: 500 });
+  }
 }

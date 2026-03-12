@@ -27,6 +27,11 @@ model User {
   customers       Customer[]
   leads           Lead[]
   purchases       Purchase[]
+  coupons         Coupon[]
+  payments        Payment[]
+  campaigns       EmailCampaign[]
+  affiliates      Affiliate[]
+  popups          Popup[]
   
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -70,6 +75,7 @@ model Lesson {
   vimeoVideoId    String?
   videoUrl        String?
   durationMinutes Int?
+  dripDays        Int?
   sortOrder       Int       @default(0)
   isFreePreview   Boolean   @default(false)
   
@@ -141,8 +147,14 @@ model Customer {
   city            String?
   source          String?   @default("website")
   notes           String?
+  passwordHash    String?
+  avatarUrl       String?
+  inviteToken     String?   @unique
+  inviteTokenExp  DateTime?
+  maxDevices      Int       @default(3)
   
   purchases       Purchase[]
+  sessions        CustomerSession[]
   
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -170,6 +182,8 @@ model Purchase {
   amount          Float
   currency        String    @default("ILS")
   stripePaymentId String?
+  paymentId       String?
+  payment         Payment?  @relation(fields: [paymentId], references: [id])
   status          String    @default("completed")
   
   createdAt       DateTime  @default(now())
@@ -204,4 +218,124 @@ model Lead {
   
   @@index([userId, createdAt])
   @@index([userId, meetingStatus])
+}
+
+model Coupon {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code        String
+  discount    Float
+  maxUses     Int?
+  usedCount   Int       @default(0)
+  validUntil  DateTime?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, code])
+  @@index([userId])
+}
+
+// ============ MARKETING ============
+
+model EmailCampaign {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject     String
+  content     String
+  audience    String    @default("all")
+  status      String    @default("draft")
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  sentCount   Int       @default(0)
+  openCount   Int       @default(0)
+  clickCount  Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, status])
+}
+
+model Affiliate {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  code           String   @unique
+  commissionRate Int      @default(20)
+  clicks         Int      @default(0)
+  sales          Int      @default(0)
+  earnings       Float    @default(0)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Popup {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  ctaText      String   @default("הירשמו עכשיו")
+  trigger      String   @default("load")
+  targetPage   String   @default("all")
+  collectEmail Boolean  @default(true)
+  active       Boolean  @default(true)
+  impressions  Int      @default(0)
+  conversions  Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ============ PAYMENTS ============
+
+model Payment {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  
+  provider        String    // "grow" | "tranzila" | "cardcom"
+  providerTransId String?   // Transaction ID from provider
+  amount          Float
+  currency        String    @default("ILS")
+  status          String    @default("pending") // pending, completed, failed
+  
+  itemType        String    @default("course")
+  itemId          String    @default("")
+  
+  // Customer info captured at payment time
+  customerEmail   String?
+  customerName    String?
+  customerPhone   String?
+  
+  // Coupon applied
+  couponCode      String?
+  
+  // Provider-specific data
+  providerData    String    @default("{}") // JSON blob
+  
+  purchases       Purchase[]
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId, status])
+  @@index([providerTransId])
+}
+
+model CustomerSession {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  token       String   @unique
+  deviceInfo  String?
+  lastUsed    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  
+  @@index([customerId])
 }

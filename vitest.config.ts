@@ -7,6 +7,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 15000,
+    exclude: ["e2e/**", "node_modules/**"],
   },
   resolve: {
     alias: {
