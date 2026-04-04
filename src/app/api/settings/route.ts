@@ -69,12 +69,24 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    // Sync site fields to siteConfig too
+    let existingSiteConfig: Record<string, unknown> = {};
+    try { existingSiteConfig = JSON.parse((user as Record<string, unknown>).siteConfig as string || "{}"); } catch { /* empty */ }
+    
+    const siteFields = ["siteTitle", "siteDescription", "brandColor", "logoUrl"];
+    for (const field of siteFields) {
+      if (body[field] !== undefined) {
+        existingSiteConfig[field] = body[field];
+      }
+    }
+
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
         ...(body.name !== undefined && { name: body.name.trim() }),
         ...(body.avatarUrl !== undefined && { avatarUrl: body.avatarUrl }),
         settings: JSON.stringify(existingSettings),
+        siteConfig: JSON.stringify(existingSiteConfig),
       },
       select: {
         id: true, email: true, name: true, avatarUrl: true,

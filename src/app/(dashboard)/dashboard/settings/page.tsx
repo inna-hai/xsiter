@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Save, Upload, User, Link as LinkIcon, ExternalLink, Crown, Palette, CreditCard, Globe, Mail, Bell, CheckCircle, Shield } from "lucide-react";
+import Link from "next/link";
+import { Save, Upload, User, Link as LinkIcon, ExternalLink, Crown, Palette, CreditCard, Globe, Mail, Bell, CheckCircle, Shield, Sparkles } from "lucide-react";
 
 export default function SettingsPage() {
   const [user, setUser] = useState<{
@@ -234,6 +235,23 @@ export default function SettingsPage() {
       {/* Site Settings */}
       {activeSection === "site" && (
         <div className="space-y-6">
+          {/* AI Site Builder Banner */}
+          <Link href="/dashboard/site-builder"
+            className="block bg-gradient-to-r from-violet-500 to-purple-600 rounded-2xl p-6 text-white hover:from-violet-600 hover:to-purple-700 transition-all shadow-lg shadow-purple-500/20 group">
+            <div className="flex items-center gap-4">
+              <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                <Sparkles size={28} />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-bold mb-1">✨ בנה את האתר עם AI</h3>
+                <p className="text-sm text-purple-100">ספר מה אתה רוצה בשיחה פשוטה — צבעים, כותרות, תמונות, המלצות — והאתר נבנה לבד!</p>
+              </div>
+              <div className="text-purple-200 group-hover:translate-x-[-4px] transition-transform">
+                ←
+              </div>
+            </div>
+          </Link>
+
           <div className="bg-white rounded-2xl border border-gray-100 p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-5">הגדרות אתר</h2>
 

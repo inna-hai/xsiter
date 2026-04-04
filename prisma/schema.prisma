@@ -32,6 +32,8 @@ model User {
   campaigns       EmailCampaign[]
   affiliates      Affiliate[]
   popups          Popup[]
+  siteChats       SiteChat[]
+  siteConfig      String    @default("{}")
   
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -338,4 +340,19 @@ model CustomerSession {
   createdAt   DateTime @default(now())
   
   @@index([customerId])
+}
+
+// ============ AI SITE BUILDER ============
+
+model SiteChat {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   // "user" | "assistant"
+  content   String
+  images    String   @default("[]") // JSON array of image URLs
+  changes   String?  // JSON: what was changed in siteConfig
+  createdAt DateTime @default(now())
+  
+  @@index([userId, createdAt])
 }

@@ -54,9 +54,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ subd
     // Create session token
     const studentToken = createStudentToken(customer, subdomain, sessionId);
 
-    // Redirect to storefront with cookie set
-    const baseUrl = req.nextUrl.origin;
-    const redirectUrl = `${baseUrl}/s/${subdomain}`;
+    // Redirect to storefront (or specific course) with cookie set
+    const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
+    const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+    const baseUrl = forwardedHost ? `${forwardedProto}://${forwardedHost}` : req.nextUrl.origin;
+    const courseId = searchParams.get("course");
+    const redirectUrl = courseId
+      ? `${baseUrl}/s/${subdomain}/learn/${courseId}`
+      : `${baseUrl}/s/${subdomain}/my-courses`;
     const response = NextResponse.redirect(redirectUrl);
 
     response.cookies.set("student_token", studentToken, {

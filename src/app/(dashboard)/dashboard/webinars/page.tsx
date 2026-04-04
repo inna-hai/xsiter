@@ -23,6 +23,7 @@ export default function WebinarsPage() {
   const [formLoading, setFormLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [isFree, setIsFree] = useState(true);
 
   useEffect(() => {
     fetch("/api/webinars").then((r) => r.json()).then(setWebinars).finally(() => setLoading(false));
@@ -31,10 +32,12 @@ export default function WebinarsPage() {
   function resetForm() {
     setShowForm(false);
     setEditingId(null);
+    setIsFree(true);
   }
 
   function startEdit(webinar: Webinar) {
     setEditingId(webinar.id);
+    setIsFree(webinar.price === 0);
     setShowForm(true);
     setOpenMenu(null);
   }
@@ -46,7 +49,7 @@ export default function WebinarsPage() {
     const data = {
       title: form.get("title"),
       description: form.get("description") || null,
-      price: parseFloat(form.get("price") as string) || 0,
+      price: isFree ? 0 : (parseFloat(form.get("price") as string) || 0),
       scheduledAt: form.get("scheduledAt") || null,
       durationMinutes: parseInt(form.get("durationMinutes") as string) || null,
       maxParticipants: parseInt(form.get("maxParticipants") as string) || null,
@@ -126,8 +129,22 @@ export default function WebinarsPage() {
                 <input name="title" required defaultValue={editingWebinar?.title || ""} className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">מחיר (₪)</label>
-                <input name="price" type="number" min="0" defaultValue={editingWebinar?.price ?? 0} dir="ltr" className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <label className="block text-sm font-medium text-gray-700 mb-2">סוג הוובינר</label>
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                  <button type="button" onClick={() => setIsFree(true)}
+                    className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all ${isFree ? "bg-green-500 text-white shadow-sm" : "text-gray-600 hover:text-gray-800"}`}>
+                    חינם 🎁
+                  </button>
+                  <button type="button" onClick={() => setIsFree(false)}
+                    className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-all ${!isFree ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:text-gray-800"}`}>
+                    בתשלום 💰
+                  </button>
+                </div>
+                {!isFree && (
+                  <div className="mt-2">
+                    <input name="price" type="number" min="1" placeholder="מחיר ב-₪" defaultValue={editingWebinar?.price && editingWebinar.price > 0 ? editingWebinar.price : ""} dir="ltr" className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  </div>
+                )}
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

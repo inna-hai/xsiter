@@ -43,6 +43,8 @@ export async function getCurrentUser() {
       subdomain: true,
       plan: true,
       trialEndsAt: true,
+      settings: true,
+      siteConfig: true,
     },
   });
 

@@ -13,6 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sub
         avatarUrl: true,
         subdomain: true,
         settings: true,
+        siteConfig: true,
         courses: {
           where: { status: "published" },
           select: { id: true, title: true, shortDescription: true, price: true, currency: true, imageUrl: true, _count: { select: { lessons: true } } },
@@ -37,14 +38,31 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sub
     let settings: Record<string, unknown> = {};
     try { settings = JSON.parse(user.settings || "{}"); } catch { /* empty */ }
 
-    const { settings: _rawSettings, ...rest } = user;
+    let siteConfig: Record<string, unknown> = {};
+    try { siteConfig = JSON.parse(user.siteConfig || "{}"); } catch { /* empty */ }
+
+    const { settings: _rawSettings, siteConfig: _rawSiteConfig, ...rest } = user;
     return NextResponse.json({
       ...rest,
       paymentProvider: settings.paymentProvider || null,
-      siteTitle: settings.siteTitle || "",
-      siteDescription: settings.siteDescription || "",
-      brandColor: settings.brandColor || "#2563eb",
-      logoUrl: settings.logoUrl || "",
+      siteTitle: siteConfig.siteTitle || settings.siteTitle || "",
+      siteDescription: siteConfig.siteDescription || settings.siteDescription || "",
+      brandColor: siteConfig.brandColor || settings.brandColor || "#2563eb",
+      logoUrl: siteConfig.logoUrl || settings.logoUrl || "",
+      heroTitle: siteConfig.heroTitle || "",
+      heroSubtitle: siteConfig.heroSubtitle || "",
+      heroImageUrl: siteConfig.heroImageUrl || "",
+      heroStyle: siteConfig.heroStyle || "gradient",
+      secondaryColor: siteConfig.secondaryColor || "",
+      fontStyle: siteConfig.fontStyle || "modern",
+      buttonStyle: siteConfig.buttonStyle || "rounded",
+      aboutText: siteConfig.aboutText || "",
+      aboutImageUrl: siteConfig.aboutImageUrl || "",
+      announcement: siteConfig.announcement || "",
+      announcementColor: siteConfig.announcementColor || "",
+      footerText: siteConfig.footerText || "",
+      testimonials: siteConfig.testimonials || [],
+      socialLinks: siteConfig.socialLinks || {},
     });
   } catch (error) {
     console.error("Public site error:", error);

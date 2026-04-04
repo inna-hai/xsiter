@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   ArrowRight, Plus, GripVertical, Trash2, Video, Eye, EyeOff, Save, Upload,
   ChevronDown, ChevronUp, Image as ImageIcon, ExternalLink, FileText, Settings as SettingsIcon,
-  BookOpen, ToggleLeft, ToggleRight, Clock, Link as LinkIcon, Timer,
+  BookOpen, ToggleLeft, ToggleRight, Clock, Link as LinkIcon, Timer, Users, MessageCircle, Copy, CheckCircle,
 } from "lucide-react";
 
 interface Lesson {
@@ -33,7 +33,20 @@ interface Course {
   lessons: Lesson[];
 }
 
-type TabId = "details" | "lessons" | "settings";
+interface CourseStudent {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  purchasedAt: string;
+  amount: number;
+  progress: number;
+  lessonsCompleted: number;
+  totalLessons: number;
+  inviteLink: string;
+}
+
+type TabId = "details" | "lessons" | "students" | "settings";
 
 function getVideoPreview(url: string): { type: "youtube" | "vimeo" | null; embedUrl: string | null } {
   const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]+)/);
@@ -57,6 +70,10 @@ export default function CourseEditPage() {
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("details");
+  const [students, setStudents] = useState<CourseStudent[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+  const [userSubdomain, setUserSubdomain] = useState("");
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -66,6 +83,11 @@ export default function CourseEditPage() {
       .then((r) => r.json())
       .then((c) => { setCourse(c); setImageUrl(c.imageUrl || ""); setImageUrlInput(c.imageUrl || ""); })
       .finally(() => setLoading(false));
+    // Get subdomain for WhatsApp links
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((u) => setUserSubdomain(u.subdomain || ""))
+      .catch(() => {});
   }, [id]);
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -186,9 +208,36 @@ export default function CourseEditPage() {
     setDragOverIdx(null);
   }
 
+  // Load students when tab is selected
+  useEffect(() => {
+    if (activeTab === "students" && students.length === 0 && !studentsLoading) {
+      setStudentsLoading(true);
+      fetch(`/api/courses/${id}/students`)
+        .then((r) => r.json())
+        .then((data) => setStudents(data.students || []))
+        .catch(() => {})
+        .finally(() => setStudentsLoading(false));
+    }
+  }, [activeTab, id, students.length, studentsLoading]);
+
+  function getWhatsAppLink(phone: string, courseTitle: string, inviteLink: string) {
+    const cleanPhone = phone.replace(/[^0-9+]/g, "").replace(/^0/, "972");
+    const text = `היי! 😊\nהנה הגישה האישית שלך לקורס "${courseTitle}":\n${inviteLink}\nפשוט לחצ/י על הלינק ותיכנס/י ישירות 🚀`;
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
+  }
+
+  async function copyStudentLink(inviteLink: string, studentId: string) {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopiedLink(studentId);
+      setTimeout(() => setCopiedLink(null), 2000);
+    } catch { /* empty */ }
+  }
+
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: "details", label: "פרטים", icon: <FileText size={16} /> },
     { id: "lessons", label: "שיעורים", icon: <BookOpen size={16} /> },
+    { id: "students", label: "תלמידים", icon: <Users size={16} /> },
     { id: "settings", label: "הגדרות", icon: <SettingsIcon size={16} /> },
   ];
 
@@ -528,6 +577,108 @@ export default function CourseEditPage() {
               <Plus size={16} /> הוסף
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Students Tab */}
+      {activeTab === "students" && (
+        <div className="space-y-4">
+          {/* Header with count + copy link */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-gray-900">תלמידים שרכשו את הקורס</h3>
+              <p className="text-sm text-gray-500">{students.length} תלמידים</p>
+            </div>
+            <span className="text-xs text-gray-400">לכל תלמיד יש לינק אישי — לחצו WA או "לינק"</span>
+          </div>
+
+          {studentsLoading ? (
+            <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center">
+              <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+              <p className="text-sm text-gray-400">טוען תלמידים...</p>
+            </div>
+          ) : students.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center">
+              <Users size={40} className="mx-auto text-gray-300 mb-3" />
+              <h4 className="text-lg font-medium text-gray-600 mb-1">אין עדיין תלמידים</h4>
+              <p className="text-sm text-gray-400">כשמישהו ירכוש את הקורס, הוא יופיע כאן</p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+              {/* Table header */}
+              <div className="grid grid-cols-12 gap-3 px-5 py-3 bg-gray-50 text-xs font-medium text-gray-500 border-b border-gray-100">
+                <div className="col-span-4">תלמיד</div>
+                <div className="col-span-2">תאריך רכישה</div>
+                <div className="col-span-2">סכום</div>
+                <div className="col-span-2">התקדמות</div>
+                <div className="col-span-2 text-center">פעולות</div>
+              </div>
+
+              {/* Students list */}
+              {students.map((student) => (
+                <div key={student.id} className="grid grid-cols-12 gap-3 px-5 py-4 items-center border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors">
+                  {/* Name & contact */}
+                  <div className="col-span-4">
+                    <p className="text-sm font-medium text-gray-900">{student.name || "ללא שם"}</p>
+                    {student.email && <p className="text-xs text-gray-400" dir="ltr">{student.email}</p>}
+                    {student.phone && <p className="text-xs text-gray-400" dir="ltr">{student.phone}</p>}
+                  </div>
+
+                  {/* Purchase date */}
+                  <div className="col-span-2">
+                    <p className="text-sm text-gray-600">
+                      {new Date(student.purchasedAt).toLocaleDateString("he-IL", { day: "numeric", month: "short", year: "numeric" })}
+                    </p>
+                  </div>
+
+                  {/* Amount */}
+                  <div className="col-span-2">
+                    <p className="text-sm font-semibold text-gray-900">
+                      {student.amount > 0 ? `₪${student.amount}` : <span className="text-green-600">חינם</span>}
+                    </p>
+                  </div>
+
+                  {/* Progress */}
+                  <div className="col-span-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-blue-500 rounded-full transition-all"
+                          style={{ width: `${student.progress}%` }}
+                        />
+                      </div>
+                      <span className="text-xs text-gray-500 whitespace-nowrap">{student.progress}%</span>
+                    </div>
+                    <p className="text-[10px] text-gray-400 mt-0.5">{student.lessonsCompleted}/{student.totalLessons} שיעורים</p>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="col-span-2 flex items-center justify-center gap-1">
+                    {student.phone && (
+                      <a
+                        href={getWhatsAppLink(student.phone, course?.title || "", student.inviteLink)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 px-2.5 py-1.5 bg-green-50 text-green-700 rounded-lg text-xs font-medium hover:bg-green-100 transition-colors"
+                        title="שלח לינק אישי בוואטסאפ"
+                      >
+                        <MessageCircle size={12} />
+                        WA
+                      </a>
+                    )}
+                    <button
+                      onClick={() => copyStudentLink(student.inviteLink, student.id)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-50 text-gray-600 rounded-lg text-xs font-medium hover:bg-gray-100 transition-colors"
+                      title="העתק לינק אישי"
+                    >
+                      {copiedLink === student.id ? <CheckCircle size={12} className="text-green-600" /> : <Copy size={12} />}
+                      {copiedLink === student.id ? "✓" : "לינק"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

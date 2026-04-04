@@ -61,12 +61,12 @@ export default function DashboardPage() {
 
   const statCards = stats
     ? [
-        { label: "סה״כ קורסים", value: stats.courses, icon: BookOpen, color: "from-blue-500 to-blue-600", bg: "bg-blue-50" },
-        { label: "תלמידים פעילים", value: stats.activeStudents, icon: GraduationCap, color: "from-cyan-500 to-teal-600", bg: "bg-cyan-50" },
-        { label: "הכנסות", value: `₪${stats.totalRevenue.toLocaleString()}`, icon: DollarSign, color: "from-violet-500 to-purple-600", bg: "bg-violet-50" },
-        { label: "לידים פעילים", value: stats.leads, icon: UserPlus, color: "from-amber-500 to-orange-500", bg: "bg-amber-50" },
-        { label: "לקוחות", value: stats.customers, icon: Users, color: "from-emerald-500 to-emerald-600", bg: "bg-emerald-50" },
-        { label: "שיעור המרה", value: `${conversionRate}%`, icon: Percent, color: "from-rose-500 to-pink-600", bg: "bg-rose-50" },
+        { label: "סה״כ קורסים", value: stats.courses, icon: BookOpen, color: "from-blue-500 to-blue-600", bg: "bg-blue-50", href: "/dashboard/courses" },
+        { label: "תלמידים פעילים", value: stats.activeStudents, icon: GraduationCap, color: "from-cyan-500 to-teal-600", bg: "bg-cyan-50", href: "/dashboard/customers" },
+        { label: "הכנסות", value: `₪${stats.totalRevenue.toLocaleString()}`, icon: DollarSign, color: "from-violet-500 to-purple-600", bg: "bg-violet-50", href: "/dashboard/payments" },
+        { label: "לידים פעילים", value: stats.leads, icon: UserPlus, color: "from-amber-500 to-orange-500", bg: "bg-amber-50", href: "/dashboard/leads" },
+        { label: "לקוחות", value: stats.customers, icon: Users, color: "from-emerald-500 to-emerald-600", bg: "bg-emerald-50", href: "/dashboard/customers" },
+        { label: "שיעור המרה", value: `${conversionRate}%`, icon: Percent, color: "from-rose-500 to-pink-600", bg: "bg-rose-50", href: "/dashboard/leads" },
       ]
     : [];
 
@@ -101,7 +101,7 @@ export default function DashboardPage() {
           {/* Stats Cards */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
             {statCards.map((stat, i) => (
-              <div key={i} className="bg-white rounded-2xl p-5 border border-gray-100 hover:shadow-lg hover:shadow-gray-100 transition-all duration-200 group">
+              <Link key={i} href={stat.href} className="bg-white rounded-2xl p-5 border border-gray-100 hover:shadow-lg hover:shadow-gray-100 hover:border-gray-200 transition-all duration-200 group cursor-pointer block">
                 <div className="flex items-start justify-between mb-4">
                   <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${stat.color} flex items-center justify-center shadow-sm`}>
                     <stat.icon size={20} className="text-white" />
@@ -110,7 +110,7 @@ export default function DashboardPage() {
                 </div>
                 <p className="text-sm text-gray-500 mb-1">{stat.label}</p>
                 <span className="text-2xl font-bold text-gray-900">{stat.value}</span>
-              </div>
+              </Link>
             ))}
           </div>
 
